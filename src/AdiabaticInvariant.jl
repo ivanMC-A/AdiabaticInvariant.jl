@@ -682,8 +682,10 @@ end
 ###### Trajectories stuff
 
 """
+
     get_FFO(ϵ::Float64,B::Function; tmax = 1e3,  solver=Tsit5(), psec = true)
-    Gives back the evolution map until first point of intersection with Poincaree surface
+
+    Gives back the Full Orbit evolution map until first point of intersection with Poincaree surface
     for some initial conditions x0
 """
 function get_FFO(ϵ::Float64,B::Function; tmax = 1e3,  solver=Vern9(), psec = true)
@@ -731,6 +733,61 @@ function get_FFO(ϵ::Float64,B::Function; tmax = 1e3,  solver=Vern9(), psec = tr
 end
 
 """
+
+    get_FFO(ϵ::Float64,B::Function, A::Function; tmax = 1e3,  solver=Tsit5(), psec = true)
+
+    Gives back the Full Orbit evolution map until first point of intersection with Poincaree surface
+    for some initial conditions x0
+"""
+function get_FFO(ϵ::Float64,B::Function, A::Function; tmax = 1e3,  solver=Vern9(), psec = true)
+
+    # Creating differential equation to solve
+    function f!(du,u,p,t)
+        # u₁ = x, u₂ = y, # u₃ = z
+        # u₄ = vₓ, u₅ = v\_y, u₆ = v\_z
+        # u₇ = I₁
+        b = B(u)
+        a = A(u)
+        du[1] = ϵ * u[4]
+        du[2] = ϵ * u[5]
+        du[3] = ϵ * u[6]
+        du[4] = u[5]*b[3] - u[6]*b[2]
+        du[5] = -(u[4]*b[3] - u[6]*b[1])
+        du[6] = u[4]*b[2] - u[5]*b[1]
+        du[7] = ϵ^2 *(u[4]^2 + u[5]^2 + u[6]^2) + ϵ*(u[4]*a[1] + u[5]*a[2] + u[6]*a[3])
+    end
+
+    function affect!(integrator)
+        if integrator.t > 0 && integrator.u[4] > 0
+            terminate!(integrator)
+        end
+    end
+
+
+    if psec
+            condition(u, t, integrator) = u[5]   # vy = 0
+
+            cb = ContinuousCallback(condition,affect!)
+    end
+
+
+    function FFO(u0::AbstractArray; p = nothing, abstol=1e-15, reltol=1e-15)
+        prob = ODEProblem(f!,u0, (0.0, tmax), p)
+        if psec
+            sol = solve(prob, solver; callback = cb, abstol = abstol, reltol = reltol)
+        else
+            sol = solve(prob, solver; abstol = abstol, reltol = reltol)
+        end
+
+        return sol, sol.t[end], sol.t[1:end-1]
+
+    end
+
+    return FFO
+end
+
+"""
+
     get_FFO(ϵ::Float64,B::Function,N0::Int; tmax = 1e3,  solver=Tsit5(), psec = true)
     Gives back the evolution map until N0 point of intersection with Poincaree surface
     for some initial conditions x0
